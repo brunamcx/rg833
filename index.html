@@ -886,95 +886,66 @@ async function submitForm() {
   projetos.push(proj);
   localStorage.setItem('capex_projetos', JSON.stringify(projetos));
 
-  // ── INTEGRAÇÃO SHAREPOINT ──
-  // Site: https://ingleza.sharepoint.com/sites/EngenhariadeProjetos
-  // Lista: Proposta de Projetos RG833
-  const SP_URL  = 'https://ingleza.sharepoint.com/sites/EngenhariadeProjetos';
-  const SP_LIST = 'Proposta de Projetos RG833';
+  // ── INTEGRAÇÃO VIA POWER AUTOMATE ──
+  // Campos mapeados conforme nomes internos da lista (field_1 a field_44)
+  const PA_URL = 'https://defaulta63ec55a4ed74e37a22cf1f1fdac35.15.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/b310eaec227c4051a6237b43e47801f7/triggers/manual/paths/invoke?api-version=1';
 
   try {
-    // 1. Obter token de contexto
-    const ctxResp = await fetch(`${SP_URL}/_api/contextinfo`, {
-      method: 'POST',
-      headers: { 'Accept': 'application/json;odata=verbose' },
-      credentials: 'include'
-    });
-    console.log('🔑 contextinfo status:', ctxResp.status);
-    if (!ctxResp.ok) throw new Error(`contextinfo falhou: ${ctxResp.status}`);
-
-    const ctxJson = await ctxResp.json();
-    const digest  = ctxJson.d.GetContextWebInformation.FormDigestValue;
-    console.log('🔑 Digest obtido:', digest.substring(0,20)+'...');
-
-    // 2. Descobrir o tipo real da lista
-    const typeResp = await fetch(
-      `${SP_URL}/_api/web/lists/getbytitle('${SP_LIST}')?$select=ListItemEntityTypeFullName`,
-      { headers: { 'Accept': 'application/json;odata=verbose' }, credentials: 'include' }
-    );
-    const typeJson = await typeResp.json();
-    const itemType = typeJson.d.ListItemEntityTypeFullName;
-    console.log('📋 Tipo da lista:', itemType);
-
-    // 3. Montar payload — só Title garante funcionamento mínimo
-    // Os demais campos são adicionados se existirem na lista
     const payload = {
-      '__metadata': { 'type': itemType },
-      'Title': proj.nome,
+      'nome':         proj.nome,        // field_1  Título
+      'protocolo':    proj.id,          // field_2  Protocolo
+      'area':         proj.area,        // field_3  Area
+      'linha':        proj.linha,       // field_4  Linha
+      'equip':        proj.equip,       // field_5  Equipamento
+      'patrim':       proj.patrim,      // field_6  Patrimônio
+      'ativo':        proj.ativo,       // field_7  ValorAtivo
+      'dataSolicit':  proj.dataSolicit, // field_8  DataSolicitacao
+      'solicitante':  proj.solicitante, // field_9  Solicitante
+      'email':        proj.email,       // field_10 EmailSolicitante
+      'tipo':         proj.tipo,        // field_11 TipoProjeto
+      'valor':        parseFloat(proj.valor)||0, // field_12 ValorCAPEX
+      'tempo':        proj.tempo,       // field_13 TempoExecucao
+      'diretor':      proj.diretor,     // field_14 AlinhamentoDiretor
+      'gerente':      proj.gerente,     // field_15 AlinhamentoGerente
+      'objetivo':     proj.objetivo,    // field_16 Objetivo
+      'escopoDesc':   proj.escopoDesc,  // field_17 DescricaoEscopo
+      'situacao':     proj.situacao,    // field_18 SituacaoAtual
+      'resultado':    proj.resultado,   // field_19 ResultadoEsperado
+      'indicador':    proj.indicador,   // field_20 IndicadorImpactado
+      'riscos':       proj.riscos,      // field_21 RiscosNaoImplementacao
+      'outras':       proj.outras,      // field_22 OutrasInformacoes
+      'natureza':     proj.natureza,    // field_23 NaturezaRIME
+      'categoria':    proj.categoria,   // field_24 CategoriaRIME
+      'valorInvest':  proj.valorInvest, // field_25 ValorInvestimentoRIME
+      'p1':           proj.p1,          // field_26 P1
+      'p2':           proj.p2,          // field_27 P2
+      'p3':           proj.p3,          // field_28 P3
+      'p4':           proj.p4,          // field_29 P4
+      'scoreRIME':    proj.scoreRIME,   // field_30 ScoreRIME
+      'classificacao': proj.classificacao, // field_31 ClassificacaoRIME
+      'justRIME':     proj.justRIME,    // field_32 JustificativaRIME
+      'status':       'Aguardando Especialistas', // field_39 Status
+      'dataEnvio':    new Date().toISOString(),   // field_44 DataEnvio
     };
 
-    // Adicionar campos extras um a um (se a coluna não existir, o SP ignora)
-    const extras = {
-      'Protocolo':          proj.id,
-      'Area0':              proj.area,
-      'Linha':              proj.linha,
-      'Equipamento':        proj.equip,
-      'Solicitante':        proj.solicitante,
-      'EmailSolicitante':   proj.email,
-      'TipoProjeto':        proj.tipo,
-      'ValorCAPEX':         parseFloat(proj.valor)||0,
-      'TempoExecucao':      proj.tempo,
-      'AlinhamentoDiretor': proj.diretor,
-      'AlinhamentoGerente': proj.gerente,
-      'Objetivo':           proj.objetivo,
-      'SituacaoAtual':      proj.situacao,
-      'ResultadoEsperado':  proj.resultado,
-      'RiscosNaoImplementacao': proj.riscos,
-      'NaturezaRIME':       proj.natureza,
-      'CategoriaRIME':      proj.categoria,
-      'ValorInvestimento':  proj.valorInvest,
-      'ScoreRIME':          proj.scoreRIME,
-      'ClassificacaoRIME':  proj.classificacao,
-      'Status':             'Aguardando Especialistas',
-    };
-    Object.assign(payload, extras);
+    const resp = await fetch(PA_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
 
-    // 4. Enviar
-    const saveResp = await fetch(
-      `${SP_URL}/_api/web/lists/getbytitle('${SP_LIST}')/items`,
-      {
-        method: 'POST',
-        headers: {
-          'Accept':          'application/json;odata=verbose',
-          'Content-Type':    'application/json;odata=verbose',
-          'X-RequestDigest': digest,
-        },
-        credentials: 'include',
-        body: JSON.stringify(payload)
-      }
-    );
-    console.log('💾 Save status:', saveResp.status);
-    if (!saveResp.ok) {
-      const errJson = await saveResp.json().catch(()=>({}));
-      console.error('❌ Erro SharePoint:', saveResp.status, errJson?.error?.message?.value || '');
-      showToast('⚠️ Erro ao salvar na lista. Verifique o console (F12).');
+    console.log('📤 Power Automate status:', resp.status);
+    if (resp.ok || resp.status === 202) {
+      console.log('✅ Enviado ao Power Automate com sucesso!');
     } else {
-      console.log('✅ Salvo no SharePoint com sucesso!');
+      const txt = await resp.text().catch(()=>'');
+      console.warn('⚠️ Resposta inesperada:', resp.status, txt.substring(0,200));
+      showToast('⚠️ Erro ao enviar. Verifique o console (F12).');
     }
   } catch(err) {
-    console.warn('⚠️ SharePoint erro:', err.message);
+    console.warn('⚠️ Erro Power Automate:', err.message);
   }
 
-  // Log local sempre (fallback para testes fora do SharePoint)
   console.log('📋 Dados do projeto:', proj);
 
   // Mostrar tela de sucesso
